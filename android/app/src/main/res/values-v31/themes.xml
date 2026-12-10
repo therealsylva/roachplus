@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.RoachPlus" parent="Theme.RoachPlus.Base">
+        <item name="android:windowSplashScreenBackground">@color/roaches_canvas</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

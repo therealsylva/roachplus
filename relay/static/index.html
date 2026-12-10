@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roach Plus</title>
+<link rel="stylesheet" href="/panel.css">
+<script src="/panel.js" defer></script>
+<header class="bar">
+  <h1>Roach Plus</h1>
+  <output id="status" aria-live="polite">Connecting…</output>
+</header>
+<main>
+  <p id="access" hidden>Open your private admin link to access the burner.</p>
+  <div id="panel" class="panel" hidden>
+    <section>
+      <div class="section-bar">
+        <h2>Media</h2>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
+      <p id="message" aria-live="polite"></p>
+      <div id="gallery"></div>
+      <button id="more" type="button" hidden>Load more</button>
+    </section>
+    <section class="alerts">
+      <h2>Notifications</h2>
+      <p id="waiting">Waiting for new notifications.</p>
+      <ol id="notifications" aria-label="Live notifications"></ol>
+    </section>
+  </div>
+</main>
+</html>
