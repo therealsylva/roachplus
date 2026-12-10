@@ -6,7 +6,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 1250px; padding: 0 24px; }
-h1, h2, h3, p { margin: 0; }
+h1, h2, p { margin: 0; }
 h1 { font-size: clamp(1.4rem, 4vw, 2rem); }
 h2 { font-size: 1.25rem; }
 .bar, .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -28,8 +28,6 @@ main { padding: 24px 0; }
 #count { color: #bcb9ab; font-size: .875rem; }
 #scroll-end { height: 1px; }
 #message, #waiting { color: #bcb9ab; margin-top: 12px; }
-.folder { margin-top: 20px; }
-.folder h3 { font-size: .9rem; color: #bcb9ab; overflow-wrap: anywhere; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; margin: 16px 0; }
 article { min-width: 0; border: 1px solid #373730; border-radius: 8px; overflow: hidden; }
 .preview {
@@ -42,7 +40,7 @@ article { min-width: 0; border: 1px solid #373730; border-radius: 8px; overflow:
 }
 .preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .details { padding: 10px; display: grid; gap: 6px; }
-.filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filename, .folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 small, time { color: #bcb9ab; }
 a { color: #dbe8a4; width: fit-content; }
 button, select {
