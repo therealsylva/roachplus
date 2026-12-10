@@ -1,0 +1,5 @@
+roachplus.tradeblackbook.org {
+    reverse_proxy 127.0.0.1:8794 {
+        flush_interval -1
+    }
+}

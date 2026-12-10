@@ -1,0 +1,54 @@
+:root {
+  color-scheme: dark;
+  font: 16px system-ui, sans-serif;
+  background: #11110f;
+  color: #f0efe7;
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1250px; padding: 0 24px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.4rem, 4vw, 2rem); }
+h2 { font-size: 1.25rem; }
+.bar, .section-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bar { padding: 24px 0; border-bottom: 1px solid #373730; }
+output { color: #bcb9ab; }
+output.online { color: #dbe8a4; }
+main { padding: 24px 0; }
+.panel:not([hidden]) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 28px; }
+.alerts { border-left: 1px solid #373730; padding-left: 24px; }
+#message, #waiting { color: #bcb9ab; margin-top: 12px; }
+.folder { margin-top: 20px; }
+.folder h3 { font-size: .9rem; color: #bcb9ab; overflow-wrap: anywhere; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; margin: 16px 0; }
+article { min-width: 0; border: 1px solid #373730; border-radius: 8px; overflow: hidden; }
+.preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  background: #23231e;
+  color: #bcb9ab;
+  position: relative;
+}
+.preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.details { padding: 10px; display: grid; gap: 6px; }
+.filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+small, time { color: #bcb9ab; }
+a { color: #dbe8a4; width: fit-content; }
+button {
+  color: inherit;
+  font: inherit;
+  background: #23231e;
+  border: 1px solid #444439;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:disabled { opacity: .5; cursor: default; }
+ol { list-style: none; padding: 0; }
+li { padding: 12px 0; border-bottom: 1px solid #373730; overflow-wrap: anywhere; }
+li time { margin-left: 8px; font-size: .8rem; }
+li p { margin-top: 4px; }
+@media (max-width: 700px) {
+  .panel:not([hidden]) { grid-template-columns: 1fr; }
+  .alerts { border-left: 0; border-top: 1px solid #373730; padding: 20px 0 0; }
+}

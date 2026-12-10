@@ -1,0 +1,16 @@
+[Unit]
+Description=Roach Plus relay
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/roachplus
+EnvironmentFile=/etc/roachplus/relay.env
+ExecStart=/opt/roachplus/.venv/bin/python /opt/roachplus/relay/server.py
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
