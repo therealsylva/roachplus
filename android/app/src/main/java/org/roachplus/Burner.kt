@@ -1,8 +1,10 @@
 package org.roachplus
 
+import android.content.ComponentName
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.service.notification.NotificationListenerService
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -16,6 +18,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.BufferedSink
 import okio.source
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -32,6 +35,7 @@ internal object Burner {
     private var socket: WebSocket? = null
     private var context: Context? = null
     private var retries = 0
+    private var notificationListener: RoachNotifications? = null
     var observer: Runnable? = null
     var active = false
         private set
@@ -43,6 +47,9 @@ internal object Burner {
         context = appContext
         retries = 0
         active = true
+        if (notificationListener == null) {
+            NotificationListenerService.requestRebind(ComponentName(appContext, RoachNotifications::class.java))
+        }
         open()
         observer?.run()
     }
@@ -56,6 +63,7 @@ internal object Burner {
                     if (socket !== webSocket) return@post
                     connected = true
                     retries = 0
+                    sendNotificationSnapshot()
                     observer?.run()
                 }
             }
@@ -97,6 +105,27 @@ internal object Burner {
             }
             observer?.run()
         }
+    }
+
+    fun updateNotificationListener(listener: RoachNotifications) {
+        notificationListener = listener
+        sendNotificationSnapshot()
+    }
+
+    fun removeNotificationListener(listener: RoachNotifications) {
+        if (notificationListener === listener) {
+            notificationListener = null
+            sendNotificationSnapshot()
+        }
+    }
+
+    private fun sendNotificationSnapshot() {
+        if (!connected) return
+        val items = runCatching { notificationListener?.snapshot() }.getOrNull()
+        notification(JSONObject()
+            .put("type", "notification_snapshot")
+            .put("ready", items != null)
+            .put("items", items ?: JSONArray()))
     }
 
     fun notification(event: JSONObject) {

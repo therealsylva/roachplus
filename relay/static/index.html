@@ -17,9 +17,23 @@
         <h2>Media</h2>
         <button id="refresh" type="button">Refresh</button>
       </div>
-      <p id="message" aria-live="polite"></p>
+      <div class="media-controls">
+        <label>Folder
+          <select id="folder"><option>All folders</option></select>
+        </label>
+        <label>Show
+          <select id="limit">
+            <option value="all">All items</option>
+            <option value="50">50 items</option>
+            <option value="100">100 items</option>
+            <option value="250">250 items</option>
+          </select>
+        </label>
+        <span id="count"></span>
+      </div>
       <div id="gallery"></div>
-      <button id="more" type="button" hidden>Load more</button>
+      <p id="message" aria-live="polite"></p>
+      <div id="scroll-end" aria-hidden="true"></div>
     </section>
     <section class="alerts">
       <h2>Notifications</h2>

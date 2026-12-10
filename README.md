@@ -2,7 +2,7 @@
 
 A lightweight Android client and browser admin panel for one remote Android box. Install the APK, tap **Lay Egg**, and grant the two Android permissions when prompted. The burner shows **Connected** after the HTTPS relay accepts its WebSocket. It retries briefly if the network drops. Tap **Lay Egg** again after a reboot or if the retries finish.
 
-The admin panel groups shared photos and videos by folder and loads small thumbnails as they come into view. Downloads stream through the relay on demand. Notification Access is one Android setting for the device. The panel shows new notifications as Android delivers them. Android controls access to private app files, selected-only media, and restricted notification content. Select **Allow all** for full shared media access.
+The admin panel groups shared photos and videos by folder and loads more as you scroll. Choose a folder from the indexed items or set how many items to show. Small thumbnails load as they come into view. Downloads stream through the relay on demand. Notification Access is one Android setting for the device. The panel shows existing active notifications and updates as Android delivers them. The relay holds the feed in memory while the burner is connected. Android controls access to private app files, selected-only media, and restricted notification content. Select **Allow all** for full shared media access.
 
 ## Relay on Ubuntu
 

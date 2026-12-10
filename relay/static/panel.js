@@ -3,7 +3,10 @@ const access = document.querySelector("#access");
 const panel = document.querySelector("#panel");
 const gallery = document.querySelector("#gallery");
 const message = document.querySelector("#message");
-const more = document.querySelector("#more");
+const folderChoice = document.querySelector("#folder");
+const limitChoice = document.querySelector("#limit");
+const count = document.querySelector("#count");
+const scrollEnd = document.querySelector("#scroll-end");
 const refresh = document.querySelector("#refresh");
 const waiting = document.querySelector("#waiting");
 const alerts = document.querySelector("#notifications");
@@ -12,6 +15,15 @@ let online = false;
 let page = 0;
 let request = null;
 const folders = new Map();
+const folderOptions = new Set();
+const rendered = new Set();
+const notifications = new Map();
+const preloadDistance = 480;
+let items = [];
+let moreAvailable = true;
+let failed = false;
+let notificationAccess = null;
+let checkedItems = 0;
 
 function folderGrid(name) {
   if (folders.has(name)) return folders.get(name);
@@ -54,35 +66,89 @@ function render(item) {
   return card;
 }
 
+function displayLimit() {
+  return limitChoice.value === "all" ? Infinity : Number(limitChoice.value);
+}
+
+function folderName() {
+  return folderChoice.selectedIndex === 0 ? null : folderChoice.value;
+}
+
+function syncGallery(reset = false) {
+  if (reset) {
+    gallery.replaceChildren();
+    folders.clear();
+    rendered.clear();
+    checkedItems = 0;
+  }
+  const selected = folderName();
+  const limit = displayLimit();
+  while (checkedItems < items.length && rendered.size < limit) {
+    const item = items[checkedItems++];
+    if ((selected === null || selected === item.folder) && !rendered.has(item.id)) {
+      folderGrid(item.folder).append(render(item));
+      rendered.add(item.id);
+    }
+  }
+  count.textContent = rendered.size === 1 ? "1 item shown" : `${rendered.size} items shown`;
+}
+
+function includeFolders(pageItems) {
+  for (const { folder } of pageItems) {
+    if (folderOptions.has(folder)) continue;
+    folderOptions.add(folder);
+    folderChoice.add(new Option(folder || "Shared media", folder));
+  }
+}
+
+function maybeLoad() {
+  const rect = scrollEnd.getBoundingClientRect();
+  if (online && !request && !failed && moreAvailable && rendered.size < displayLimit()
+      && rect.top <= window.innerHeight + preloadDistance && rect.bottom >= 0) {
+    load(false);
+  }
+}
+
 async function load(reset) {
   if (!online || (request && !reset)) return;
-  if (request) request.abort();
+  request?.abort();
   const current = new AbortController();
   request = current;
   const index = reset ? 0 : page;
   refresh.disabled = true;
-  more.disabled = true;
-  message.textContent = "Loading media…";
+  message.textContent = reset ? "Loading media…" : "Loading more media…";
   try {
     const response = await fetch("/api/media?page=" + index, { signal: current.signal });
     if (!response.ok) throw new Error("Media unavailable. Try refreshing.");
     const data = await response.json();
     if (request !== current) return;
     if (reset) {
-      gallery.replaceChildren();
-      folders.clear();
+      const selection = folderName();
+      items = [];
+      folderOptions.clear();
+      folderChoice.length = 1;
+      if (selection !== null) {
+        includeFolders([{ folder: selection }]);
+        folderChoice.selectedIndex = 1;
+      }
     }
-    for (const item of data.items) folderGrid(item.folder).append(render(item));
-    more.hidden = !data.more;
+    items.push(...data.items);
+    includeFolders(data.items);
     page = index + 1;
-    message.textContent = gallery.childElementCount ? "" : "No shared photos or videos found.";
+    moreAvailable = data.more;
+    failed = false;
+    syncGallery(reset);
+    message.textContent = rendered.size || moreAvailable ? "" : "No shared photos or videos found.";
   } catch (error) {
-    if (request === current && !current.signal.aborted) message.textContent = error.message;
+    if (request === current && !current.signal.aborted) {
+      failed = true;
+      message.textContent = error.message;
+    }
   } finally {
     if (request === current) {
       request = null;
       refresh.disabled = !online;
-      more.disabled = !online;
+      requestAnimationFrame(maybeLoad);
     }
   }
 }
@@ -93,17 +159,40 @@ function connection(connected) {
   status.textContent = connected ? "Burner online" : "Burner offline";
   status.classList.toggle("online", connected);
   refresh.disabled = !connected;
-  more.disabled = !connected;
+  notificationMessage();
   if (connected && !wasOnline) load(true);
   if (!connected) {
     request?.abort();
     request = null;
     message.textContent = "Waiting for the burner to connect.";
+    replaceNotifications([], null);
   }
 }
 
+function notificationMessage() {
+  waiting.hidden = notifications.size > 0;
+  waiting.textContent = !online ? "Waiting for the burner to connect."
+    : notificationAccess === false ? "Android hasn’t connected Notification Access."
+    : notificationAccess === true ? "No active notifications."
+    : "Waiting for a new notification on the burner.";
+}
+
+function replaceNotifications(items, access) {
+  alerts.replaceChildren();
+  notifications.clear();
+  notificationAccess = access;
+  for (const item of items) notification(item);
+  notificationMessage();
+}
+
+function removeNotification(id) {
+  notifications.get(id)?.remove();
+  notifications.delete(id);
+  notificationMessage();
+}
+
 function notification(event) {
-  waiting.hidden = true;
+  removeNotification(event.id);
   const item = document.createElement("li");
   const app = document.createElement("strong");
   app.textContent = event.app;
@@ -118,7 +207,9 @@ function notification(event) {
   if (event.title) item.append(title);
   if (event.text) item.append(text);
   alerts.prepend(item);
-  if (alerts.childElementCount > 100) alerts.lastElementChild.remove();
+  notifications.set(event.id, item);
+  if (notifications.size > 100) removeNotification(notifications.keys().next().value);
+  notificationMessage();
 }
 
 async function start() {
@@ -139,12 +230,24 @@ async function start() {
     const event = JSON.parse(data);
     if (event.type === "status") connection(event.connected);
     if (event.type === "notification") notification(event);
+    if (event.type === "notification_removed") removeNotification(event.id);
+    if (event.type === "notification_snapshot") replaceNotifications(event.items, event.ready);
   };
   events.onerror = () => connection(false);
 }
 
+function changeView() {
+  syncGallery(true);
+  if (!failed && !request && online) {
+    message.textContent = rendered.size || moreAvailable ? "" : "No shared photos or videos found.";
+  }
+  requestAnimationFrame(maybeLoad);
+}
+
 refresh.onclick = () => load(true);
-more.onclick = () => load(false);
+folderChoice.onchange = changeView;
+limitChoice.onchange = changeView;
+new IntersectionObserver(maybeLoad, { rootMargin: `${preloadDistance}px 0px` }).observe(scrollEnd);
 start().catch(() => {
   status.textContent = "Admin access required";
   access.hidden = false;
