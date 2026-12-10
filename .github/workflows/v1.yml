@@ -2,8 +2,6 @@ name: Roach Plus V1
 
 on:
   push:
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,7 +24,6 @@ jobs:
     env:
       ROACH_RELAY_URL: ${{ vars.ROACH_RELAY_URL || 'https://roachplus.tradeblackbook.org' }}
       ROACH_BURNER_KEY: ${{ github.event_name != 'pull_request' && secrets.ROACH_BURNER_KEY || '' }}
-      ROACH_PACKAGE_CERT: ${{ vars.ROACH_PACKAGE_CERT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -36,33 +33,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Check packaging configuration
+      - name: Prepare device configuration
         run: |
-          if [[ -n "$ROACH_BURNER_KEY" && -z "$ROACH_PACKAGE_CERT" ]]; then
-            echo "::error::Set ROACH_PACKAGE_CERT before building a configured APK."
-            exit 1
-          fi
+          umask 077
+          burner_key="$(openssl rand -hex 32)"
+          admin_key="$(openssl rand -hex 32)"
+          echo "::add-mask::$burner_key"
+          echo "::add-mask::$admin_key"
+          printf 'ROACH_ADMIN_KEY=%s\nROACH_BURNER_KEY=%s\n' "$admin_key" "$burner_key" > "$RUNNER_TEMP/roachplus-relay.env"
+          printf 'ROACH_BURNER_KEY=%s\n' "$burner_key" >> "$GITHUB_ENV"
       - name: Build APK
         run: gradle -p android --no-daemon assembleDebug lintDebug
       - name: Verify APK signature
         run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify android/app/build/outputs/apk/debug/app-debug.apk'
-      - name: Package configured APK
-        if: env.ROACH_BURNER_KEY != ''
+      - name: Package configured APK and relay environment
         run: |
           umask 077
-          printf '%s\n' "$ROACH_PACKAGE_CERT" > "$RUNNER_TEMP/roachplus-recipient.pem"
-          openssl cms -encrypt -binary -aes256 -outform DER \
-            -in android/app/build/outputs/apk/debug/app-debug.apk \
-            -out "$RUNNER_TEMP/RoachPlus-v1.apk.der" "$RUNNER_TEMP/roachplus-recipient.pem"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/RoachPlus-v1.apk"
+          tar -czf "$RUNNER_TEMP/roachplus-v1.tgz" -C "$RUNNER_TEMP" RoachPlus-v1.apk roachplus-relay.env
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$RUNNER_TEMP/roachplus-v1.tgz" \
+            -out "$RUNNER_TEMP/roachplus-v1.tgz.der" .github/roachplus-v1-recipient.pem
       - uses: actions/upload-artifact@v4
-        if: env.ROACH_BURNER_KEY != ''
         with:
-          name: roachplus-v1-configured
-          path: ${{ runner.temp }}/RoachPlus-v1.apk.der
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: env.ROACH_BURNER_KEY == ''
-        with:
-          name: roachplus-v1-unconfigured
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: roachplus-v1-device-package
+          path: ${{ runner.temp }}/roachplus-v1.tgz.der
           if-no-files-found: error
