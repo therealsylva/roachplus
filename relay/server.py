@@ -15,6 +15,7 @@ FILES = Path(__file__).with_name("static")
 ITEM = re.compile(r"[a-zA-Z0-9_-]+:[0-9]+")
 STATE = web.AppKey("state", object)
 MAX_TRANSFERS = 6
+MAX_NOTIFICATIONS = 100
 CHUNK = 64 * 1024
 
 
@@ -38,6 +39,8 @@ class Relay:
         self.pending = {}
         self.transfers = {}
         self.listeners = set()
+        self.notifications = {}
+        self.notification_ready = None
         self.slots = asyncio.Semaphore(MAX_TRANSFERS)
 
     def publish(self, event):
@@ -45,6 +48,31 @@ class Relay:
             if listener.full():
                 listener.get_nowait()
             listener.put_nowait(event)
+
+    def remember_notification(self, message):
+        identifier = message.get("id") or secrets.token_hex(16)
+        if not isinstance(identifier, str) or len(identifier) > 512:
+            return None
+        event = {
+            "type": "notification",
+            "id": identifier,
+            "app": str(message.get("app", ""))[:256],
+            "title": str(message.get("title", ""))[:1024],
+            "text": str(message.get("text", ""))[:4096],
+            "time": message.get("time") if isinstance(message.get("time"), int) else 0,
+        }
+        self.notifications.pop(identifier, None)
+        self.notifications[identifier] = event
+        if len(self.notifications) > MAX_NOTIFICATIONS:
+            del self.notifications[next(iter(self.notifications))]
+        return event
+
+    def snapshot(self):
+        return {
+            "type": "notification_snapshot",
+            "items": list(self.notifications.values()),
+            "ready": self.notification_ready,
+        }
 
     def online(self):
         return self.device is not None and not self.device.closed
@@ -93,9 +121,13 @@ async def device_connection(request):
     await ws.prepare(request)
     previous = state.device
     state.device = ws
+    state.notifications.clear()
+    state.notification_ready = None
     if previous is not None:
         await previous.close(code=1001, message=b"Replaced")
     state.publish({"type": "status", "connected": True})
+    if previous is not None:
+        state.publish(state.snapshot())
     try:
         async for message in ws:
             if message.type != WSMsgType.TEXT:
@@ -108,13 +140,24 @@ async def device_connection(request):
                 continue
             kind = event.get("type")
             if kind == "notification":
-                state.publish({
-                    "type": "notification",
-                    "app": str(event.get("app", ""))[:256],
-                    "title": str(event.get("title", ""))[:1024],
-                    "text": str(event.get("text", ""))[:4096],
-                    "time": event.get("time") if isinstance(event.get("time"), int) else 0,
-                })
+                notification = state.remember_notification(event)
+                if notification:
+                    state.publish(notification)
+                continue
+            if kind == "notification_snapshot":
+                items = event.get("items")
+                if isinstance(items, list):
+                    state.notifications.clear()
+                    state.notification_ready = event.get("ready") is True
+                    for item in items[:MAX_NOTIFICATIONS]:
+                        if isinstance(item, dict):
+                            state.remember_notification(item)
+                    state.publish(state.snapshot())
+                continue
+            if kind == "notification_removed" and isinstance(event.get("id"), str):
+                identifier = event["id"]
+                if state.notifications.pop(identifier, None) is not None:
+                    state.publish({"type": kind, "id": identifier})
                 continue
             identifier = event.get("id")
             if not isinstance(identifier, str):
@@ -128,6 +171,8 @@ async def device_connection(request):
     finally:
         if state.device is ws:
             state.device = None
+            state.notifications.clear()
+            state.notification_ready = None
             state.publish({"type": "status", "connected": False})
         for peer, pending in state.pending.values():
             if peer is ws and not pending.done():
@@ -141,19 +186,20 @@ async def device_connection(request):
 async def events(request):
     state = request.app[STATE]
     listener = asyncio.Queue(maxsize=25)
+    listener.put_nowait({"type": "status", "connected": state.online()})
+    if state.notification_ready is not None or state.notifications:
+        listener.put_nowait(state.snapshot())
     state.listeners.add(listener)
     response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
     try:
         await response.prepare(request)
-        event = {"type": "status", "connected": state.online()}
         while True:
+            try:
+                event = await asyncio.wait_for(listener.get(), 15)
+            except TimeoutError:
+                await response.write(b": heartbeat\n\n")
+                continue
             await response.write(("data: " + json.dumps(event) + "\n\n").encode())
-            while True:
-                try:
-                    event = await asyncio.wait_for(listener.get(), 15)
-                    break
-                except TimeoutError:
-                    await response.write(b": heartbeat\n\n")
     except ConnectionError:
         pass
     finally:

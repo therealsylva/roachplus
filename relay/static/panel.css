@@ -16,6 +16,17 @@ output.online { color: #dbe8a4; }
 main { padding: 24px 0; }
 .panel:not([hidden]) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 28px; }
 .alerts { border-left: 1px solid #373730; padding-left: 24px; }
+.media-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-top: 12px;
+}
+.media-controls label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.media-controls select { max-width: min(40vw, 240px); }
+#count { color: #bcb9ab; font-size: .875rem; }
+#scroll-end { height: 1px; }
 #message, #waiting { color: #bcb9ab; margin-top: 12px; }
 .folder { margin-top: 20px; }
 .folder h3 { font-size: .9rem; color: #bcb9ab; overflow-wrap: anywhere; }
@@ -34,7 +45,7 @@ article { min-width: 0; border: 1px solid #373730; border-radius: 8px; overflow:
 .filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 small, time { color: #bcb9ab; }
 a { color: #dbe8a4; width: fit-content; }
-button {
+button, select {
   color: inherit;
   font: inherit;
   background: #23231e;

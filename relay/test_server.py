@@ -49,6 +49,53 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get("/api/media", headers=headers)
         self.assertEqual(response.status, 503)
 
+    async def test_notifications_restore_on_open_and_update_live(self):
+        headers = await self.admin()
+        item = {"id": "active-1", "app": "Test app", "title": "Already there", "time": 1000}
+        async with self.client.ws_connect("/device", headers=DEVICE) as burner:
+            stream = await self.client.get("/api/events", headers=headers)
+            self.assertTrue((await self.next_event(stream))["connected"])
+            await burner.send_json({"type": "notification_snapshot", "ready": True, "items": [item]})
+            first = await self.next_event(stream)
+            self.assertTrue(first["ready"])
+            self.assertEqual(first["items"][0]["title"], "Already there")
+
+            reopened = await self.client.get("/api/events", headers=headers)
+            self.assertTrue((await self.next_event(reopened))["connected"])
+            self.assertEqual(await self.next_event(reopened), first)
+            await burner.send_json({"type": "notification", **item, "title": "Updated"})
+            self.assertEqual((await self.next_event(reopened))["title"], "Updated")
+            await burner.send_json({"type": "notification_removed", "id": item["id"]})
+            self.assertEqual(
+                await self.next_event(reopened), {"type": "notification_removed", "id": item["id"]}
+            )
+            await burner.send_json({"type": "notification_snapshot", "ready": False, "items": []})
+            self.assertEqual(
+                await self.next_event(reopened),
+                {"type": "notification_snapshot", "ready": False, "items": []},
+            )
+            reopened.close()
+            stream.close()
+
+    async def test_legacy_notifications_received_before_opening_panel(self):
+        headers = await self.admin()
+        async with self.client.ws_connect("/device", headers=DEVICE) as burner:
+            # Use the first subscription as a barrier so the relay has consumed the alert.
+            stream = await self.client.get("/api/events", headers=headers)
+            await self.next_event(stream)
+            await burner.send_json({"type": "notification", "app": "Old APK", "text": "Present"})
+            self.assertEqual((await self.next_event(stream))["text"], "Present")
+            stream.close()
+            reopened = await self.client.get("/api/events", headers=headers)
+            await self.next_event(reopened)
+            snapshot = await self.next_event(reopened)
+            self.assertIsNone(snapshot["ready"])
+            self.assertEqual(snapshot["items"][0]["text"], "Present")
+            reopened.close()
+        offline = await self.client.get("/api/events", headers=headers)
+        self.assertFalse((await self.next_event(offline))["connected"])
+        offline.close()
+
     async def test_media_and_streaming_download(self):
         headers = await self.admin()
         async with self.client.ws_connect("/device", headers=DEVICE) as burner:
