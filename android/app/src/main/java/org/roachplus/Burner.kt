@@ -35,6 +35,7 @@ internal object Burner {
     private var socket: WebSocket? = null
     private var context: Context? = null
     private var retries = 0
+    private var hasConnected = false
     private var notificationListener: RoachNotifications? = null
     var observer: Runnable? = null
     var active = false
@@ -46,6 +47,7 @@ internal object Burner {
         if (active || BuildConfig.RELAY_URL.isEmpty() || BuildConfig.BURNER_KEY.isEmpty()) return
         context = appContext
         retries = 0
+        hasConnected = false
         active = true
         if (notificationListener == null) {
             NotificationListenerService.requestRebind(ComponentName(appContext, RoachNotifications::class.java))
@@ -62,6 +64,7 @@ internal object Burner {
                 main.post {
                     if (socket !== webSocket) return@post
                     connected = true
+                    hasConnected = true
                     retries = 0
                     sendNotificationSnapshot()
                     observer?.run()
@@ -82,7 +85,7 @@ internal object Burner {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                dropped(webSocket, code == 1001)
+                dropped(webSocket, code == 1001 && reason == "Replaced")
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -96,11 +99,11 @@ internal object Burner {
             if (socket !== webSocket) return@post
             socket = null
             connected = false
-            if (stop || retries == 5) {
+            if (stop || (!hasConnected && retries == 5)) {
                 active = false
             } else {
-                val delay = (1L shl retries) * 1000
-                retries++
+                val delay = ((1L shl retries) * 1000).coerceAtMost(30_000L)
+                retries = (retries + 1).coerceAtMost(5)
                 main.postDelayed({ if (active && socket == null) open() }, delay)
             }
             observer?.run()
@@ -144,9 +147,12 @@ internal object Burner {
                 "list" -> {
                     val page = event.getInt("page")
                     require(page in 0..1_000_000)
-                    val reply = media.list(page).put("type", "list").put("id", id)
+                    val folder = if (event.isNull("folder")) null else event.getString("folder")
+                    val reply = media.list(page, folder).put("type", "list").put("id", id)
                     peer.send(reply.toString())
                 }
+                "folders" -> peer.send(JSONObject().put("type", "folders")
+                    .put("id", id).put("folders", media.folders()).toString())
                 "thumb" -> {
                     val file = media.file(event.getString("item"))
                     val jpeg = media.thumbnail(file).toRequestBody("image/jpeg".toMediaType())
