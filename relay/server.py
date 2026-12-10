@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -17,6 +18,7 @@ STATE = web.AppKey("state", object)
 MAX_TRANSFERS = 6
 MAX_NOTIFICATIONS = 100
 CHUNK = 64 * 1024
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass
@@ -125,6 +127,7 @@ async def device_connection(request):
     state.notification_ready = None
     if previous is not None:
         await previous.close(code=1001, message=b"Replaced")
+    LOGGER.info("Burner connected")
     state.publish({"type": "status", "connected": True})
     if previous is not None:
         state.publish(state.snapshot())
@@ -171,6 +174,7 @@ async def device_connection(request):
     finally:
         if state.device is ws:
             state.device = None
+            LOGGER.info("Burner disconnected (WebSocket close code: %s)", ws.close_code)
             state.notifications.clear()
             state.notification_ready = None
             state.publish({"type": "status", "connected": False})
@@ -213,30 +217,52 @@ def connected_device(state):
     return state.device
 
 
-async def media(request):
-    state = request.app[STATE]
+async def device_request(state, command, timeout=15):
     device = connected_device(state)
-    try:
-        page = int(request.query.get("page", "0"))
-    except ValueError:
-        raise web.HTTPBadRequest() from None
-    if page < 0 or page > 1_000_000:
-        raise web.HTTPBadRequest()
     identifier = secrets.token_hex(16)
     future = asyncio.get_running_loop().create_future()
     state.pending[identifier] = device, future
     try:
-        await device.send_json({"type": "list", "id": identifier, "page": page})
-        reply = await asyncio.wait_for(future, 15)
+        await device.send_json({**command, "id": identifier})
+        reply = await asyncio.wait_for(future, timeout)
     except TimeoutError:
         raise web.HTTPGatewayTimeout(text="Burner did not respond.") from None
     except ConnectionError:
         raise web.HTTPServiceUnavailable(text="Burner disconnected.") from None
     finally:
         state.pending.pop(identifier, None)
-    if not reply or reply.get("type") != "list":
+    if not reply or reply.get("type") != command["type"]:
         raise web.HTTPServiceUnavailable(text="Media unavailable.")
-    return web.json_response({"items": reply.get("items", []), "more": bool(reply.get("more"))})
+    return reply
+
+
+async def media(request):
+    try:
+        page = int(request.query.get("page", "0"))
+    except ValueError:
+        raise web.HTTPBadRequest() from None
+    folder = request.query.get("folder")
+    if page < 0 or page > 1_000_000 or (folder is not None and len(folder) > 4096):
+        raise web.HTTPBadRequest()
+    command = {"type": "list", "page": page}
+    if folder is not None:
+        command["folder"] = folder
+    reply = await device_request(request.app[STATE], command)
+    result = {"items": reply.get("items", []), "more": bool(reply.get("more"))}
+    if reply.get("folderIndex") is True:
+        result["folderIndex"] = True
+    return web.json_response(result)
+
+
+async def folders(request):
+    reply = await device_request(request.app[STATE], {"type": "folders"}, timeout=30)
+    return web.json_response({"folders": reply.get("folders", [])})
+
+
+async def close_burner(app):
+    state = app[STATE]
+    if state.online():
+        await state.device.close(code=1012, message=b"Relay restarting")
 
 
 async def status(request):
@@ -342,6 +368,7 @@ def create_app(admin_key, burner_key):
     app = web.Application(middlewares=[protect])
     app[STATE] = Relay(admin_key, burner_key)
     app.on_response_prepare.append(headers)
+    app.on_shutdown.append(close_burner)
     app.add_routes([
         web.get("/", static("index.html")),
         web.get("/panel.js", static("panel.js")),
@@ -350,6 +377,7 @@ def create_app(admin_key, burner_key):
         web.get("/api/status", status),
         web.get("/api/events", events),
         web.get("/api/media", media),
+        web.get("/api/media/folders", folders),
         web.get("/api/file/{mode}/{item}", forward_file, allow_head=False),
         web.get("/device", device_connection, allow_head=False),
         web.put("/upload/{id}", upload),
@@ -358,6 +386,7 @@ def create_app(admin_key, burner_key):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     web.run_app(
         create_app(os.environ["ROACH_ADMIN_KEY"], os.environ["ROACH_BURNER_KEY"]),
         host=os.getenv("ROACH_BIND", "127.0.0.1"),

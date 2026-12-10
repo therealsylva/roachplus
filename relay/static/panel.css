@@ -25,7 +25,7 @@ main { padding: 24px 0; }
 }
 .media-controls label { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .media-controls select { max-width: min(40vw, 240px); }
-#count { color: #bcb9ab; font-size: .875rem; }
+#count, #folder-status { color: #bcb9ab; font-size: .875rem; }
 #scroll-end { height: 1px; }
 #message, #waiting { color: #bcb9ab; margin-top: 12px; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; margin: 16px 0; }

@@ -20,8 +20,8 @@ android {
         applicationId = "org.roachplus"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         buildConfigField("String", "RELAY_URL", "\"$configuredRelay\"")
         buildConfigField("String", "BURNER_KEY", "\"$configuredKey\"")
     }

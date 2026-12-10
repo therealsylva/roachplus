@@ -15,7 +15,23 @@ import java.io.FileNotFoundException
 internal class SharedMedia(context: Context) {
     private val resolver = context.contentResolver
 
-    fun list(page: Int): JSONObject {
+    private val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+    private val mediaSelection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
+    private val mediaTypes = arrayOf(
+        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString()
+    )
+
+    fun folders(): JSONArray {
+        val paths = sortedSetOf<String>()
+        val pathColumn = MediaStore.Files.FileColumns.RELATIVE_PATH
+        resolver.query(collection, arrayOf(pathColumn), mediaSelection, mediaTypes, null)?.use { cursor ->
+            while (cursor.moveToNext()) paths.add(cursor.getString(0).orEmpty().trimEnd('/'))
+        }
+        return JSONArray(paths)
+    }
+
+    fun list(page: Int, selectedFolder: String?): JSONObject {
         val id = MediaStore.Files.FileColumns._ID
         val volume = MediaStore.Files.FileColumns.VOLUME_NAME
         val name = MediaStore.Files.FileColumns.DISPLAY_NAME
@@ -23,19 +39,23 @@ internal class SharedMedia(context: Context) {
         val type = MediaStore.Files.FileColumns.MEDIA_TYPE
         val modified = MediaStore.Files.FileColumns.DATE_MODIFIED
         val pageSize = 48
-        val images = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
         val videos = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+        val folderFilter = when (selectedFolder) {
+            null -> ""
+            "" -> " AND ($folder IS NULL OR $folder IN ('', '/'))"
+            else -> " AND $folder IN (?, ?)"
+        }
+        val selectionArgs = if (selectedFolder.isNullOrEmpty()) mediaTypes
+            else mediaTypes + arrayOf(selectedFolder, "$selectedFolder/")
         val query = Bundle().apply {
-            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "$type IN (?, ?)")
-            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
-                arrayOf(images.toString(), videos.toString()))
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, mediaSelection + folderFilter)
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
             putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(modified, id, volume))
             putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION,
                 android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, pageSize + 1)
             putInt(android.content.ContentResolver.QUERY_ARG_OFFSET, page * pageSize)
         }
-        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val items = JSONArray()
         val more = resolver.query(collection, arrayOf(id, volume, name, folder, type, modified), query, null)
             ?.use { cursor ->
@@ -48,7 +68,7 @@ internal class SharedMedia(context: Context) {
                 }
                 cursor.moveToNext()
             } ?: false
-        return JSONObject().put("items", items).put("more", more)
+        return JSONObject().put("items", items).put("more", more).put("folderIndex", true)
     }
 
     data class File(val uri: Uri, val name: String, val length: Long)

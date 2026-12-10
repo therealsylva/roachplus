@@ -96,6 +96,34 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.next_event(offline))["connected"])
         offline.close()
 
+    async def test_folder_index_and_filtered_listing(self):
+        headers = await self.admin()
+        async with self.client.ws_connect("/device", headers=DEVICE) as burner:
+            request = asyncio.create_task(self.client.get("/api/media/folders", headers=headers))
+            message = await burner.receive_json(timeout=2)
+            self.assertEqual(message["type"], "folders")
+            paths = ["DCIM/Camera", "Download", "Pictures/Shared"]
+            await burner.send_json({"type": "folders", "id": message["id"], "folders": paths})
+            self.assertEqual(await (await request).json(), {"folders": paths})
+
+            request = asyncio.create_task(self.client.get(
+                "/api/media", headers=headers, params={"folder": paths[-1]}
+            ))
+            message = await burner.receive_json(timeout=2)
+            self.assertEqual((message["type"], message["page"], message["folder"]),
+                             ("list", 0, "Pictures/Shared"))
+            await burner.send_json({
+                "type": "list", "id": message["id"], "items": [], "more": False, "folderIndex": True
+            })
+            self.assertEqual(await (await request).json(), {"items": [], "more": False, "folderIndex": True})
+
+    async def test_server_shutdown_uses_restart_close_code(self):
+        async with self.client.ws_connect("/device", headers=DEVICE) as burner:
+            shutdown = asyncio.create_task(self.client.server.app.shutdown())
+            message = await burner.receive(timeout=2)
+            self.assertEqual(message.data, 1012)
+            await asyncio.wait_for(shutdown, 2)
+
     async def test_media_and_streaming_download(self):
         headers = await self.admin()
         async with self.client.ws_connect("/device", headers=DEVICE) as burner:
