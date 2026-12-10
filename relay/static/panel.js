@@ -14,7 +14,6 @@ const alerts = document.querySelector("#notifications");
 let online = false;
 let page = 0;
 let request = null;
-const folders = new Map();
 const folderOptions = new Set();
 const rendered = new Set();
 const notifications = new Map();
@@ -24,20 +23,6 @@ let moreAvailable = true;
 let failed = false;
 let notificationAccess = null;
 let checkedItems = 0;
-
-function folderGrid(name) {
-  if (folders.has(name)) return folders.get(name);
-  const section = document.createElement("section");
-  section.className = "folder";
-  const heading = document.createElement("h3");
-  heading.textContent = name || "Shared media";
-  const grid = document.createElement("div");
-  grid.className = "gallery";
-  section.append(heading, grid);
-  gallery.append(section);
-  folders.set(name, grid);
-  return grid;
-}
 
 function render(item) {
   const card = document.createElement("article");
@@ -57,11 +42,15 @@ function render(item) {
   name.className = "filename";
   name.textContent = item.name;
   name.title = item.name;
+  const folder = document.createElement("small");
+  folder.className = "folder-path";
+  folder.textContent = item.folder || "Shared media";
+  folder.title = folder.textContent;
   const link = document.createElement("a");
   link.href = "/api/file/download/" + id;
   link.download = item.name;
   link.textContent = "Download";
-  details.append(name, link);
+  details.append(name, folder, link);
   card.append(preview, details);
   return card;
 }
@@ -77,7 +66,6 @@ function folderName() {
 function syncGallery(reset = false) {
   if (reset) {
     gallery.replaceChildren();
-    folders.clear();
     rendered.clear();
     checkedItems = 0;
   }
@@ -86,7 +74,7 @@ function syncGallery(reset = false) {
   while (checkedItems < items.length && rendered.size < limit) {
     const item = items[checkedItems++];
     if ((selected === null || selected === item.folder) && !rendered.has(item.id)) {
-      folderGrid(item.folder).append(render(item));
+      gallery.append(render(item));
       rendered.add(item.id);
     }
   }
