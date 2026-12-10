@@ -7,13 +7,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -46,10 +47,17 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener { requestAccess() }
         }
+        val markSize = (104 * resources.displayMetrics.density).toInt()
+        val mark = ImageView(this).apply {
+            setImageResource(R.drawable.roaches_mark)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(16, 16, 14))
+            setBackgroundColor(getColor(R.color.roaches_canvas))
+            addView(mark, LinearLayout.LayoutParams(markSize, markSize))
             addView(status)
             addView(connect)
         })
@@ -82,7 +90,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         status.text = if (Burner.connected) "Connected" else "Disconnected"
-        status.setTextColor(if (Burner.connected) Color.rgb(220, 232, 162) else Color.WHITE)
+        status.setTextColor(getColor(if (Burner.connected) R.color.roaches_crawl else R.color.roaches_ink))
         connect.isEnabled = !Burner.active
         connect.visibility = if (Burner.connected) Button.GONE else Button.VISIBLE
     }
